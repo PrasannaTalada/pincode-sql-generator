@@ -51,6 +51,15 @@ python run.py
 
 Open Swagger UI at <http://127.0.0.1:8000/docs>.
 
+## Vercel deployment
+
+The Vercel entrypoint is explicitly configured as `main:app` in `pyproject.toml`. Set the Vercel
+project's Root Directory to the `pincode-sql-generator` folder, then redeploy. Runtime files are
+written under `/tmp/pincode-sql-generator` on Vercel and remain under the project folder locally.
+
+`vercel.json` configures the function's maximum duration to 300 seconds. Keep uploaded row ranges
+small enough to finish within the duration allowed by your Vercel plan.
+
 ## Workflow
 
 1. Create an XLSX, XLS, or CSV file with a header and pincodes in its first column.

@@ -8,14 +8,18 @@ from dotenv import load_dotenv
 BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
 
+IS_VERCEL = os.getenv("VERCEL") == "1"
+DEFAULT_RUNTIME_DIR = Path("/tmp/pincode-sql-generator") if IS_VERCEL else BASE_DIR
+RUNTIME_DIR = Path(os.getenv("PINCODE_RUNTIME_DIR", str(DEFAULT_RUNTIME_DIR)))
+
 APP_HOST = os.getenv("APP_HOST", "127.0.0.1")
 APP_PORT = int(os.getenv("APP_PORT", "8000"))
 DEBUG = os.getenv("DEBUG", "false").lower() == "true"
 
-UPLOAD_FOLDER = BASE_DIR / "uploads"
-GENERATED_FOLDER = BASE_DIR / "generated"
+UPLOAD_FOLDER = RUNTIME_DIR / "uploads"
+GENERATED_FOLDER = RUNTIME_DIR / "generated"
 JOB_FOLDER = GENERATED_FOLDER / "jobs"
-CACHE_DATABASE = BASE_DIR / "pincode_cache.sqlite3"
+CACHE_DATABASE = RUNTIME_DIR / "pincode_cache.sqlite3"
 
 ALLOWED_EXTENSIONS = {"xlsx", "xls", "csv"}
 MAX_FILE_SIZE_MB = int(os.getenv("MAX_FILE_SIZE_MB", "20"))
