@@ -1,12 +1,13 @@
 
-from app import create_app
+import uvicorn
+
 import config
 
-app = create_app()
 
 if __name__ == "__main__":
-    app.run(
+    uvicorn.run(
+        "app:app",
         host=config.APP_HOST,
         port=config.APP_PORT,
-        debug=config.DEBUG
+        reload=config.DEBUG,
     )

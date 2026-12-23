@@ -1,14 +1,19 @@
 
+import asyncio
+
+import httpx
+
 from app.services.pincode_service import get_pincode_details
 
 
 def test_get_pincode_details(monkeypatch):
-    class FakeResponse:
-        def raise_for_status(self):
-            pass
+    monkeypatch.setattr("config.POSTAL_API_REQUEST_DELAY_SECONDS", 0)
 
-        def json(self):
-            return [{
+    async def handler(request):
+        assert request.url.path.endswith("/500001")
+        return httpx.Response(
+            200,
+            json=[{
                 "Status": "Success",
                 "PostOffice": [
                     {
@@ -24,18 +29,15 @@ def test_get_pincode_details(monkeypatch):
                         "District": "Hyderabad"
                     }
                 ]
-            }]
+            }],
+        )
 
-    def fake_get(url, **kwargs):
-        assert url.endswith("/500001")
-        return FakeResponse()
+    async def run_test():
+        transport = httpx.MockTransport(handler)
+        async with httpx.AsyncClient(transport=transport) as client:
+            return await get_pincode_details("500001", client=client)
 
-    monkeypatch.setattr(
-        "app.services.pincode_service.requests.get",
-        fake_get
-    )
-
-    result = get_pincode_details("500001")
+    result = asyncio.run(run_test())
 
     assert len(result) == 2
     assert result[0]["pincode"] == "500001"

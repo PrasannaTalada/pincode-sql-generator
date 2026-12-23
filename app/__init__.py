@@ -1,26 +1,20 @@
 
-from flask import Flask
-import config
+from fastapi import FastAPI
+
+from app.routes.upload_routes import router
 
 
-from flask import Flask
-from flasgger import Swagger
-import config
+app = FastAPI(
+    title="Bringex Pincode SQL Generator",
+    version="2.0.0",
+    description=(
+        "Reads pincodes from CSV/Excel, fetches India Post office data, and "
+        "generates idempotent PostgreSQL for the Bringex schema."
+    ),
+)
+app.include_router(router)
 
 
-def create_app():
-    app = Flask(__name__)
-
-    app.config["MAX_CONTENT_LENGTH"] = config.MAX_FILE_SIZE
-
-    app.config["SWAGGER"] = {
-    "title": "Pincode SQL Generator API",
-    "uiversion": 3,
-}
-
-    Swagger(app)
-
-    from app.routes.upload_routes import upload_bp
-    app.register_blueprint(upload_bp)
-
+def create_app() -> FastAPI:
+    """Compatibility helper for callers that previously used the Flask factory."""
     return app

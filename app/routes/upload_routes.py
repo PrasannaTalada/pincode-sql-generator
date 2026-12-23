@@ -1,210 +1,113 @@
+from pathlib import Path
+from typing import Literal
+from uuid import uuid4
 
-import os
-import time
-import uuid
-
-from flask import (
-    Blueprint,
-    request,
-    jsonify,
-    send_from_directory,
-    url_for
-)
-
-from werkzeug.utils import secure_filename
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse
 
 import config
-
-from app.services.file_service import extract_pincodes
-from app.services.pincode_service import get_pincode_details
-from app.services.sql_service import generate_sql
+from app.services.job_service import create_job, process_job, read_job_status
 
 
-upload_bp = Blueprint("upload", __name__)
+router = APIRouter()
 
 
-def allowed_file(filename):
-    return (
-        "." in filename
-        and filename.rsplit(".", 1)[1].lower()
-        in config.ALLOWED_EXTENSIONS
-    )
-
-
-@upload_bp.route("/", methods=["GET"])
-def home():
-    return jsonify({
+@router.get("/", name="health_check")
+async def health_check():
+    return {
         "success": True,
-        "message": "Pincode SQL Generator API is running"
-    })
+        "message": "Bringex Pincode SQL Generator API is running",
+        "docs": "/docs",
+    }
 
 
-@upload_bp.route("/upload", methods=["POST"])
-def upload_file():
-    """
-    Upload Excel or CSV and generate PostgreSQL SQL.
-    ---
-    tags:
-      - Pincode Generator
-    consumes:
-      - multipart/form-data
-    parameters:
-      - in: formData
-        name: file
-        type: file
-        required: true
-        description: Upload an Excel or CSV file containing pincodes.
-    responses:
-      200:
-        description: SQL file generated successfully.
-        schema:
-          type: object
-          properties:
-            success:
-              type: boolean
-            message:
-              type: string
-            total_pincodes:
-              type: integer
-            unique_pincodes:
-              type: integer
-            total_post_office_records:
-              type: integer
-            total_batches:
-              type: integer
-            sql_filename:
-              type: string
-            download_url:
-              type: string
-      400:
-        description: Invalid file or missing file.
-      502:
-        description: Unable to fetch post-office records.
-      500:
-        description: Internal server error.
-    """
-
-    if "file" not in request.files:
-        return jsonify({
-            "success": False,
-            "message": "Please select a file."
-        }), 400
-
-    file = request.files["file"]
-
-    if not file.filename:
-        return jsonify({
-            "success": False,
-            "message": "No file selected."
-        }), 400
-
-    if not allowed_file(file.filename):
-        return jsonify({
-            "success": False,
-            "message": "Only XLSX, XLS and CSV files are allowed."
-        }), 400
-
-    extension = file.filename.rsplit(".", 1)[1].lower()
-    unique_filename = f"{uuid.uuid4().hex}.{extension}"
-
-    file_path = os.path.join(
-        config.UPLOAD_FOLDER,
-        unique_filename
-    )
-
-    try:
-        # 1. Save uploaded file
-        file.save(file_path)
-
-        # 2. Extract unique pincodes
-        file_result = extract_pincodes(file_path)
-        pincodes = file_result["pincodes"]
-
-        if not pincodes:
-            return jsonify({
-                "success": False,
-                "message": "No valid pincodes found.",
-                "invalid_pincodes": file_result.get(
-                    "invalid_pincodes", []
-                )
-            }), 400
-
-        # 3. Fetch post-office records
-        all_records = []
-        failed_pincodes = []
-
-        for index, pincode in enumerate(pincodes, start=1):
-
-            print(
-                f"Fetching {index}/{len(pincodes)}: {pincode}"
-            )
-
-            try:
-                records = get_pincode_details(pincode)
-                all_records.extend(records)
-
-            except Exception as error:
-                print(f"Failed pincode {pincode}: {error}")
-
-                failed_pincodes.append({
-                    "pincode": pincode,
-                    "error": str(error)
-                })
-
-            if index < len(pincodes):
-                time.sleep(0.2)
-
-        if not all_records:
-            return jsonify({
-                "success": False,
-                "message": "No post-office records could be fetched.",
-                "failed_pincodes": failed_pincodes
-            }), 502
-
-        # 4. Generate SQL
-        sql_result = generate_sql(
-            all_records,
-            config.GENERATED_FOLDER
+@router.post(
+    "/upload",
+    name="upload_file",
+    response_class=FileResponse,
+    responses={
+        200: {
+            "description": "Generated PostgreSQL insert script",
+            "content": {"application/sql": {}},
+        }
+    },
+)
+async def upload_file(
+    file: UploadFile = File(...),
+    limit: int | None = Form(default=None, ge=1),
+    start_row: int = Form(default=2, ge=2),
+    end_row: int | None = Form(default=None, ge=2),
+    response_mode: Literal["file", "text"] = Form(default="file"),
+):
+    if end_row is not None and end_row < start_row:
+        raise HTTPException(
+            status_code=400,
+            detail="end_row must be greater than or equal to start_row",
         )
 
-        # 5. Return processing summary
-        return jsonify({
-            "success": True,
-            "message": "SQL file generated successfully.",
-            "total_pincodes": file_result["total_pincodes"],
-            "unique_pincodes": len(pincodes),
-            "total_post_office_records": sql_result["total_records"],
-            "total_batches": sql_result["total_batches"],
-            "invalid_pincodes": file_result.get(
-                "invalid_pincodes", []
-            ),
-            "failed_pincodes": failed_pincodes,
-            "sql_filename": sql_result["filename"],
-            "download_url": url_for(
-                "upload.download_sql",
-                filename=sql_result["filename"],
-                _external=True
-            )
-        })
+    source_filename = Path(file.filename or "").name
+    extension = Path(source_filename).suffix.lower().lstrip(".")
+    if extension not in config.ALLOWED_EXTENSIONS:
+        raise HTTPException(
+            status_code=400,
+            detail="Only XLSX, XLS and CSV files are allowed",
+        )
 
-    except Exception as error:
-        print(f"Processing error: {error}")
-
-        return jsonify({
-            "success": False,
-            "message": "An error occurred while processing the file.",
-            "error": str(error)
-        }), 500
-
+    job_id = str(uuid4())
+    upload_path = config.UPLOAD_FOLDER / f"{job_id}.{extension}"
+    size = 0
+    try:
+        with upload_path.open("wb") as destination:
+            while chunk := await file.read(1024 * 1024):
+                size += len(chunk)
+                if size > config.MAX_FILE_SIZE:
+                    raise HTTPException(
+                        status_code=413,
+                        detail=f"File exceeds the {config.MAX_FILE_SIZE_MB} MB limit",
+                    )
+                destination.write(chunk)
+    except Exception:
+        upload_path.unlink(missing_ok=True)
+        raise
     finally:
-        if os.path.exists(file_path):
-            os.remove(file_path)
+        await file.close()
 
+    if size == 0:
+        upload_path.unlink(missing_ok=True)
+        raise HTTPException(status_code=400, detail="Uploaded file is empty")
 
-@upload_bp.route("/download/<filename>", methods=["GET"])
-def download_sql(filename):
-    return send_from_directory(
-        config.GENERATED_FOLDER,
-        filename,
-        as_attachment=True
+    create_job(job_id, source_filename)
+    await process_job(
+        job_id,
+        upload_path,
+        limit=limit,
+        start_row=start_row,
+        end_row=end_row,
+    )
+    job = read_job_status(job_id)
+    if not job or job.get("status") != "completed" or not job.get("sql_filename"):
+        error = job.get("error") if job else "Processing status was not created"
+        raise HTTPException(status_code=502, detail=f"SQL generation failed: {error}")
+
+    file_path = config.JOB_FOLDER / job_id / job["sql_filename"]
+    if not file_path.is_file():
+        raise HTTPException(status_code=500, detail="Generated SQL file was not found")
+    return FileResponse(
+        file_path,
+        filename=job["sql_filename"] if response_mode == "file" else None,
+        media_type="application/sql",
+        headers={
+            "X-Processed-Pincodes": str(job.get("processed_pincodes", 0)),
+            "X-Available-Pincodes": str(job.get("available_unique_pincodes", 0)),
+            "X-Selected-Pincodes": str(job.get("selected_unique_pincodes", 0)),
+            "X-Start-Row": str(job.get("start_row", start_row)),
+            "X-End-Row": str(job.get("end_row") or ""),
+            "X-SQL-Batches": str(job.get("total_batches", 0)),
+            "X-Failed-Pincodes": str(job.get("failed_pincodes_count", 0)),
+            "X-Not-Found-Pincodes": str(job.get("not_found_pincodes_count", 0)),
+            "X-Truncated-Areas": str(job.get("truncated_areas", 0)),
+            "X-Duplicate-Records-Removed": str(
+                job.get("duplicate_records_removed", 0)
+            ),
+        },
     )

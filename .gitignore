@@ -21,6 +21,9 @@ uploads/*
 generated/*
 !generated/.gitkeep
 
+# Persistent third-party API response cache
+*.sqlite3
+
 # IDE settings
 .vscode/
 .idea/
@@ -33,3 +36,4 @@ htmlcov/
 # OS files
 .DS_Store
 Thumbs.db
+.env.example
