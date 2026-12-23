@@ -39,7 +39,7 @@ coordinates.
 
 ## Setup
 
-Requires Python 3.10 or later.
+Requires Python 3.12. The version is pinned in `pyproject.toml` to match Vercel's runtime.
 
 ```powershell
 python -m venv .venv

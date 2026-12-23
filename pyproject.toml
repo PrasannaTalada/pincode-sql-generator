@@ -1,2 +1,22 @@
+[project]
+name = "bringex-pincode-sql-generator"
+version = "2.0.0"
+description = "Generate Bringex PostgreSQL pincode and area inserts from India Post data."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi>=0.115,<1.0",
+    "uvicorn[standard]>=0.34,<1.0",
+    "python-multipart>=0.0.20,<1.0",
+    "httpx>=0.28,<1.0",
+    "openpyxl>=3.1,<4.0",
+    "xlrd>=2.0,<3.0",
+    "python-dotenv>=1.0,<2.0",
+]
+
+[project.optional-dependencies]
+test = [
+    "pytest>=8.0,<10.0",
+]
+
 [tool.vercel]
 entrypoint = "main:app"
