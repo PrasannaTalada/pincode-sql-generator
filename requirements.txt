@@ -1,0 +1,8 @@
+Flask>=3.0,<4.0
+pandas
+openpyxl
+xlrd
+requests
+python-dotenv
+pytest
+flasgger
