@@ -9,16 +9,9 @@ import config
 from app.services.job_service import create_job, process_job, read_job_status
 
 
-router = APIRouter()
+router = APIRouter(tags=["Pincode Management"])
 
 
-@router.get("/", name="health_check")
-async def health_check():
-    return {
-        "success": True,
-        "message": "Bringex Pincode SQL Generator API is running",
-        "docs": "/docs",
-    }
 
 
 @router.post(
